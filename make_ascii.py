@@ -41,7 +41,6 @@ def process_frame(img, width=360, contrast=1.35, glow=True, crt=True):
     new_height = int(width * (h / w) * 0.55)
     rgb_img = rgb_img.resize((width, new_height), Image.Resampling.LANCZOS)
 
-    # Pre-sharpen and boost vibrancy so pure ASCII characters look crisp
     rgb_img = ImageEnhance.Sharpness(rgb_img).enhance(1.8)
     rgb_img = ImageEnhance.Color(rgb_img).enhance(1.45)
     rgb_img = ImageEnhance.Contrast(rgb_img).enhance(contrast)
@@ -96,7 +95,6 @@ def analyze_and_adjust_gif_speed(frames, raw_durations):
     avg_motion = sum(diffs) / len(diffs)
     avg_delay = sum(raw_durations) / len(raw_durations)
 
-    # Only slow down hyper-fast, high-motion GIFs; never speed up slow GIFs past original
     if avg_motion > 22.0 and avg_delay < 65:
         factor = 1.30
         label = f"High motion ({avg_motion:.1f}) -> Slowed 1.3x for readability"
@@ -114,7 +112,6 @@ def handle_gif(gif_path, width=250):
         return
 
     gif = Image.open(gif_path)
-    # Default to 100ms (10 FPS) if header has no duration, and carry forward Frame 0's delay
     last_valid_delay = gif.info.get("duration") or 100
     pil_frames = []
     raw_durations = []
@@ -147,7 +144,7 @@ def handle_gif(gif_path, width=250):
         )
         print(f"Saved -> {output_gif} (~{avg_fps} FPS)")
 
-def handle_video(video_path, width=240):
+def handle_video(video_path, width=165, max_fps=40):
     base_name = os.path.splitext(video_path)[0]
     output_mp4 = f"{base_name}_ascii.mp4"
     if base_name.endswith("_ascii") or os.path.exists(output_mp4):
@@ -157,29 +154,32 @@ def handle_video(video_path, width=240):
         print(f"Skipping {video_path}: install moviepy (`pip install moviepy`) to convert videos.")
         return
 
-    print(f"Loading video {video_path}...")
     clip = VideoFileClip(video_path)
-    fps = clip.fps or 24
-    pil_frames = [Image.fromarray(frame) for frame in clip.iter_frames()]
+    orig_fps = clip.fps or 30
+    target_fps = min(orig_fps, max_fps)
+    print(f"Streaming full video {video_path} at {target_fps} FPS (low-RAM mode)...")
 
-    print(f"Rendering {len(pil_frames)} Max-HD CRT video frames across all CPU cores...")
-    worker_args = [(f, width) for f in pil_frames]
-    with ProcessPoolExecutor() as executor:
-        rendered_frames = list(executor.map(_render_worker, worker_args))
+    def make_ascii_frame(get_frame, t):
+        raw_frame = get_frame(t)
+        pil_img = Image.fromarray(raw_frame)
+        ascii_img = process_frame(pil_img, width=width, glow=True, crt=True)
+        return np.array(ascii_img)
 
-    np_frames = [np.array(f) for f in rendered_frames]
-    out_clip = ImageSequenceClip(np_frames, fps=fps)
+    try:
+        out_clip = clip.transform(make_ascii_frame)
+    except AttributeError:
+        out_clip = clip.fl(make_ascii_frame)
 
-    if clip.audio is not None:
-        try:
-            out_clip = out_clip.with_audio(clip.audio)
-        except AttributeError:
-            out_clip = out_clip.set_audio(clip.audio)
-
-    out_clip.write_videofile(output_mp4, codec="libx264", audio_codec="aac")
+    out_clip.write_videofile(
+        output_mp4,
+        fps=target_fps,
+        codec="libx264",
+        audio_codec="aac",
+        threads=4
+    )
     clip.close()
     out_clip.close()
-    print(f"Saved video with audio -> {output_mp4}")
+    print(f"Saved full video with audio -> {output_mp4}")
 
 def process_target(filepath):
     lower_name = filepath.lower()
@@ -200,7 +200,7 @@ def process_target(filepath):
     elif lower_name.endswith(".gif"):
         handle_gif(filepath, width=250)
     elif lower_name.endswith(video_exts):
-        handle_video(filepath, width=240)
+        handle_video(filepath, width=165, max_fps=40)
 
 if __name__ == "__main__":
     freeze_support()
