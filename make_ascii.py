@@ -15,6 +15,7 @@ ASCII_CHARS = "$@B%8&WM#*oahkbdpqwmZO0QLCJUYXzcvunxrjft/\\|()1{}[]?-_+~<>i!lI;:,
 
 COLOR_THEMES = {
     "True Color": None,
+    "Crimson Red": (255, 30, 60),
     "Matrix Green": (0, 255, 70),
     "Amber CRT": (255, 176, 0),
     "Cyberpunk Pink": (255, 42, 165),
@@ -22,9 +23,14 @@ COLOR_THEMES = {
 }
 
 def get_sharp_font(size=18):
-    font_path = r"C:\Windows\Fonts\consola.ttf"
-    if os.path.exists(font_path):
-        return ImageFont.truetype(font_path, size)
+    font_candidates = [
+        r"C:\Windows\Fonts\consola.ttf",
+        "/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf",
+        "/usr/share/fonts/truetype/liberation/LiberationMono-Regular.ttf",
+    ]
+    for path in font_candidates:
+        if os.path.exists(path):
+            return ImageFont.truetype(path, size)
     return ImageFont.load_default()
 
 def apply_true_color_glow(base_img, intensity=1.0):
@@ -61,6 +67,7 @@ def process_frame(
     glow_intensity=1.0,
     scanline_strength=0.18,
     theme="True Color",
+    custom_rgb=None,
     vertical_9_16=False,
 ):
     rgb_img = img.convert("RGB")
@@ -76,7 +83,7 @@ def process_frame(
     rgb_pixels = list(rgb_img.getdata())
     gray_pixels = list(gray_img.getdata())
     scale = 256 / len(ASCII_CHARS)
-    tint = COLOR_THEMES.get(theme)
+    tint = custom_rgb if custom_rgb else COLOR_THEMES.get(theme)
 
     font = get_sharp_font(18)
     char_w, char_h = 10, 18
@@ -133,6 +140,7 @@ def convert_media(
     glow_intensity=1.0,
     scanline_strength=0.18,
     theme="True Color",
+    custom_rgb=None,
     vertical_9_16=False,
     max_fps=40,
 ):
@@ -147,6 +155,7 @@ def convert_media(
         glow_intensity=glow_intensity,
         scanline_strength=scanline_strength,
         theme=theme,
+        custom_rgb=custom_rgb,
         vertical_9_16=vertical_9_16,
     )
 

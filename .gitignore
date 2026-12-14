@@ -1,6 +1,17 @@
-﻿build/
+# PyInstaller build artifacts
+build/
 dist/
 *.spec
 *.exe
-.vscode/
+
+# Python cache
 __pycache__/
+*.py[cod]
+
+# Ignore personal test media (keep only what you put in examples/)
+*.mp4
+*.mov
+*.avi
+*.mkv
+*_ascii.png
+*_ascii.gif
